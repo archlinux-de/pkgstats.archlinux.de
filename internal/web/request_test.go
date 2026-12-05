@@ -12,6 +12,27 @@ func currentMonth() int {
 	return GetLastCompleteMonth()
 }
 
+func TestLastCompleteMonth(t *testing.T) {
+	tests := []struct {
+		date string
+		want int
+	}{
+		{"2026-12-31", 202611},
+		{"2027-01-01", 202612},
+		{"2027-03-31", 202702},
+		{"2028-03-31", 202802},
+	}
+	for _, tt := range tests {
+		now, err := time.Parse(time.DateOnly, tt.date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := lastCompleteMonth(now); got != tt.want {
+			t.Errorf("lastCompleteMonth(%s) = %d, want %d", tt.date, got, tt.want)
+		}
+	}
+}
+
 func TestParseIntParam(t *testing.T) {
 	tests := []struct {
 		name      string

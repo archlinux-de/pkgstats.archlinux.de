@@ -35,8 +35,11 @@ func ParseIntParam(r *http.Request, key string, defaultValue int) (int, error) {
 }
 
 func GetLastCompleteMonth() int {
-	now := time.Now()
-	lastMonth := now.AddDate(0, -1, 0)
+	return lastCompleteMonth(time.Now())
+}
+
+func lastCompleteMonth(now time.Time) int {
+	lastMonth := time.Date(now.Year(), now.Month(), 0, 0, 0, 0, 0, now.Location())
 	return lastMonth.Year()*monthMultiplier + int(lastMonth.Month())
 }
 
