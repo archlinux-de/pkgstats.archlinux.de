@@ -4,6 +4,8 @@ if (matchMedia("(pointer: coarse)").matches) {
     const DEBOUNCE_MS = 200;
     const MIN_QUERY_LENGTH = 2;
     const SUGGESTION_LIMIT = 10;
+    // Match the query syntax accepted by the package API.
+    const VALID_QUERY = /^[a-zA-Z0-9][a-zA-Z0-9@:.+_/~-]*$/;
 
     const input = document.querySelector<HTMLInputElement>("#package-search");
 
@@ -34,6 +36,9 @@ if (matchMedia("(pointer: coarse)").matches) {
                 `/api/packages?query=${encodeURIComponent(query)}&limit=${SUGGESTION_LIMIT}`,
                 { signal },
             );
+            if (!res.ok) {
+                return [];
+            }
             const data = await res.json();
             return data.packagePopularities.map(
                 (p: { name: string }) => p.name,
@@ -52,6 +57,7 @@ if (matchMedia("(pointer: coarse)").matches) {
 
         input.addEventListener("input", () => {
             clearTimeout(timer);
+            controller?.abort();
             const query = input.value.trim();
 
             if (isSelection(query)) {
@@ -61,13 +67,12 @@ if (matchMedia("(pointer: coarse)").matches) {
 
             previousValue = query;
 
-            if (query.length < MIN_QUERY_LENGTH) {
+            if (query.length < MIN_QUERY_LENGTH || !VALID_QUERY.test(query)) {
                 updateDatalist([]);
                 return;
             }
 
             timer = setTimeout(async () => {
-                controller?.abort();
                 controller = new AbortController();
 
                 try {
