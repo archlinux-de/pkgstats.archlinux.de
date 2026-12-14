@@ -95,10 +95,14 @@ audit:
 
 # update Go toolchain and module dependencies
 update-go:
+    #!/usr/bin/env bash
+    set -euo pipefail
     go mod edit -go=$(go env GOVERSION | sed 's/go//; s/-.*//')
     go get -u ./...
     go mod tidy
-    go get -u -t all
+    # Include dependencies' tests, but upgrade by module so package renames are safe.
+    modules=$(go list -deps -test -json=Module all | jq -ser 'map(.Module | select(.Version) | .Path) | unique[]')
+    go get $modules
     go mod tidy
 
 # update pnpm dependencies
