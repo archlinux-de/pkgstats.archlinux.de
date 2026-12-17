@@ -24,9 +24,7 @@ func NewRepository(db *sql.DB) *Repository {
 	}
 }
 
-// SaveSubmission records a submission unless an identical recent request from
-// the same client address has already been accepted. It reports whether the
-// submission contributed to the aggregate tables.
+// SaveSubmission reports whether the submission contributed to the aggregates.
 func (r *Repository) SaveSubmission(ctx context.Context, req *Request, mirrorURL string, logEntry *LogEntry) (bool, error) {
 	now := r.now()
 	month := yearMonth(now)
@@ -42,10 +40,20 @@ func (r *Repository) SaveSubmission(ctx context.Context, req *Request, mirrorURL
 		return false, fmt.Errorf("claim submission fingerprint: %w", err)
 	}
 	if !accepted {
-		if err := tx.Commit(); err != nil {
-			return false, fmt.Errorf("commit duplicate submission: %w", err)
-		}
 		return false, nil
+	}
+
+	allowed, err := claimRateLimit(ctx, tx, payloadKeyPrefix+logEntry.PayloadHash, now, payloadWindow, payloadLimit)
+	if err != nil {
+		return false, fmt.Errorf("payload rate limit: %w", err)
+	}
+	if !allowed {
+		// Roll back the fingerprint too. Only counted submissions consume a slot.
+		return false, nil
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM rate_limit WHERE key GLOB ? AND timestamp <= ?`,
+		payloadKeyPrefix+"*", now.Add(-payloadWindow).Unix()); err != nil {
+		return false, fmt.Errorf("expire payload limits: %w", err)
 	}
 
 	packages := req.DeduplicatePackages()
@@ -79,8 +87,6 @@ func (r *Repository) SaveSubmission(ctx context.Context, req *Request, mirrorURL
 		}
 	}
 
-	// Logged in the same transaction so the log contains exactly the
-	// submissions that were counted.
 	if err := r.insertLogEntry(ctx, tx, logEntry, month, now.Unix()); err != nil {
 		return false, fmt.Errorf("save submission log: %w", err)
 	}

@@ -46,7 +46,9 @@ The only write endpoint. Flow:
 3. **Expected packages check** — rejects submissions missing too many expected packages (anti-spam).
 4. **GeoIP** — MaxMind lookup for country code (noop fallback if DB unavailable).
 5. **Mirror URL filtering** — validates and normalizes the mirror URL.
-6. **Save** — Repeated submissions from the same IP address with the same raw payload hash within two hours return HTTP 204 without counting again. The fingerprint, aggregate updates and `submission_log` entry are written in one transaction. The `prune-submission-log` command removes expired entries separately.
+6. **Save** — Count the same raw payload at most once per IP within two hours and at most nine times across all IPs in a rolling 24-hour window. One transaction records a fingerprint of the IP and payload in `submission_dedup`, a `payload:` key with the payload hash in `rate_limit`, the aggregate updates and the `submission_log` entry. Submissions over either limit return HTTP 204 without changing these records.
+
+Each counted submission removes payload keys at least 24 hours old. The SQLite network limiter cleans up entries older than seven days. The `prune-submission-log` command removes expired retry fingerprints separately. Neither limit reads the raw submission log.
 
 ## The Read Path: API
 

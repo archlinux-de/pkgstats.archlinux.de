@@ -4,7 +4,42 @@ import (
 	"net/http"
 	"net/netip"
 	"testing"
+	"time"
 )
+
+func TestSQLiteRateLimiter_SeparateWindows(t *testing.T) {
+	handler, db := setupTestHandler(t)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := start
+	handler.repo.now = func() time.Time { return now }
+	limiter := NewSQLiteRateLimiter(db)
+	limiter.now = handler.repo.now
+	limiter.limit = 1
+	handler.limiter = limiter
+
+	body := validRequestBody()
+	if w := submitRequest(handler, body); w.Code != http.StatusNoContent {
+		t.Fatalf("first submission: got %d", w.Code)
+	}
+	now = start.Add(24 * time.Hour)
+	if w := submitRequestFrom(handler, body, "192.0.2.1", "pkgstats/3.5.4"); w.Code != http.StatusNoContent {
+		t.Fatalf("expected another network to be allowed, got %d", w.Code)
+	}
+	var keys int
+	if err := db.QueryRow("SELECT COUNT(*) FROM rate_limit WHERE timestamp = ?", start.Unix()).Scan(&keys); err != nil {
+		t.Fatal(err)
+	}
+	if keys != 1 {
+		t.Fatalf("expected only the original network key after one day, got %d keys", keys)
+	}
+	if w := submitRequest(handler, body); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected network limit after one day, got %d", w.Code)
+	}
+	now = start.Add(7 * 24 * time.Hour)
+	if w := submitRequest(handler, body); w.Code != http.StatusNoContent {
+		t.Fatalf("expected network limit to expire after seven days, got %d", w.Code)
+	}
+}
 
 func TestAnonymizeIP_IPv4(t *testing.T) {
 	ip := netip.MustParseAddr("192.168.1.100")

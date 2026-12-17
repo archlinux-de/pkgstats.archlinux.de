@@ -13,6 +13,9 @@ import (
 const (
 	defaultRateLimit    = 50
 	defaultRateInterval = 7 * 24 * time.Hour // 7 days
+	payloadKeyPrefix    = "payload:"
+	payloadWindow       = 24 * time.Hour
+	payloadLimit        = 9
 )
 
 type RateLimiter interface {
@@ -35,32 +38,39 @@ func NewSQLiteRateLimiter(db *sql.DB) *SQLiteRateLimiter {
 	}
 }
 
-func (r *SQLiteRateLimiter) Allow(ctx context.Context, key string) (bool, time.Time, error) {
-	now := r.now()
-	windowStart := now.Add(-r.interval)
+type rateLimitExecutor interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
 
-	// Atomically insert only if under the limit
-	result, err := r.db.ExecContext(ctx,
+// claimRateLimit atomically records an event if the key is below its limit.
+func claimRateLimit(ctx context.Context, db rateLimitExecutor, key string, now time.Time, interval time.Duration, limit int) (bool, error) {
+	result, err := db.ExecContext(ctx,
 		`INSERT INTO rate_limit (key, timestamp)
 		SELECT ?, ?
 		WHERE (SELECT COUNT(*) FROM rate_limit WHERE key = ? AND timestamp > ?) < ?`,
-		key, now.Unix(), key, windowStart.Unix(), r.limit,
+		key, now.Unix(), key, now.Add(-interval).Unix(), limit,
 	)
+	if err != nil {
+		return false, err
+	}
+	inserted, err := result.RowsAffected()
+	return inserted == 1, err
+}
+
+func (r *SQLiteRateLimiter) Allow(ctx context.Context, key string) (bool, time.Time, error) {
+	now := r.now()
+	allowed, err := claimRateLimit(ctx, r.db, key, now, r.interval, r.limit)
 	if err != nil {
 		return false, time.Time{}, fmt.Errorf("rate limit check: %w", err)
 	}
 
-	inserted, err := result.RowsAffected()
-	if err != nil {
-		return false, time.Time{}, fmt.Errorf("rate limit rows affected: %w", err)
-	}
-
 	// Cleanup old entries (best effort)
+	windowStart := now.Add(-r.interval)
 	if _, err := r.db.ExecContext(ctx, `DELETE FROM rate_limit WHERE timestamp < ?`, windowStart.Unix()); err != nil {
 		slog.Warn("failed to cleanup old rate limit entries", "error", err)
 	}
 
-	if inserted == 0 {
+	if !allowed {
 		// Over the limit — find oldest entry to calculate retry-after
 		var oldestTimestamp int64
 		err := r.db.QueryRowContext(ctx,

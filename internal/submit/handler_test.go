@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -186,6 +187,70 @@ func TestHandleSubmit_DeduplicationUsesIPAndPayload(t *testing.T) {
 		if count != submission.wantCount {
 			t.Fatalf("submit from %s with %s: count = %d, want %d", submission.ip, submission.userAgent, count, submission.wantCount)
 		}
+	}
+}
+
+func TestHandleSubmit_LimitsIdenticalPayloadsAcrossIPs(t *testing.T) {
+	handler, db := setupTestHandler(t)
+	start := time.Date(2026, 1, 31, 23, 55, 0, 0, time.UTC)
+	now := start
+	handler.repo.now = func() time.Time { return now }
+	body := validRequestBody()
+
+	submit := func(network int, payload string, want int) {
+		t.Helper()
+		w := submitRequestFrom(handler, payload, fmt.Sprintf("10.0.%d.1", network), "pkgstats/3.5.4")
+		if w.Code != http.StatusNoContent {
+			t.Fatalf("submit: expected 204, got %d", w.Code)
+		}
+		var counted, logged int
+		err := db.QueryRow(`SELECT SUM(count), (SELECT COUNT(*) FROM submission_log)
+			FROM package WHERE name = 'pacman'`).Scan(&counted, &logged)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if counted != want || logged != want {
+			t.Fatalf("counted %d and logged %d submissions, want %d", counted, logged, want)
+		}
+	}
+
+	for i := range 9 {
+		now = start.Add(time.Duration(i) * time.Minute)
+		submit(i, body, i+1)
+	}
+	now = start.Add(24*time.Hour - time.Second)
+	submit(9, body, 9)
+	submit(9, body+"\n", 10) // Same packages, different bytes.
+
+	// Only the first submission has expired. The ignored attempt must not
+	// prevent the same address from using the available slot.
+	now = start.Add(24 * time.Hour)
+	submit(9, body, 11)
+	submit(10, body, 11)
+}
+
+func TestHandleSubmit_PayloadLimitSurvivesLogRemoval(t *testing.T) {
+	handler, db := setupTestHandler(t)
+	handler.limiter = NewSQLiteRateLimiter(db)
+	body := validRequestBody()
+	for i := range 9 {
+		w := submitRequestFrom(handler, body, fmt.Sprintf("10.0.%d.1", i), "pkgstats/3.5.4")
+		if w.Code != http.StatusNoContent {
+			t.Fatalf("submit: expected 204, got %d", w.Code)
+		}
+	}
+	if _, err := db.Exec("DELETE FROM submission_log"); err != nil {
+		t.Fatal(err)
+	}
+	if w := submitRequest(handler, body); w.Code != http.StatusNoContent {
+		t.Fatalf("submit after log removal: expected 204, got %d", w.Code)
+	}
+	var count int
+	if err := db.QueryRow("SELECT count FROM package WHERE name = 'pacman'").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 9 {
+		t.Errorf("package count after log removal = %d, want 9", count)
 	}
 }
 
