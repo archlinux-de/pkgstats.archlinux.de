@@ -93,16 +93,6 @@ func run(cfg config.Config) error {
 		return err
 	}
 
-	// Warm up caches
-	ctx := context.Background()
-	for _, repo := range []interface{ WarmupCache(context.Context) error }{
-		packagesRepo, countriesRepo, mirrorsRepo, systemArchRepo, osRepo,
-	} {
-		if err := repo.WarmupCache(ctx); err != nil {
-			slog.Warn("failed to warm up cache", "error", err)
-		}
-	}
-
 	// Setup HTTP routes
 	mux := http.NewServeMux()
 
@@ -134,9 +124,25 @@ func run(cfg config.Config) error {
 		cacheMiddleware,
 	)
 
+	// Only requests that need historical totals should wait for cache warmup.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go warmupCaches(ctx, packagesRepo, countriesRepo, mirrorsRepo, systemArchRepo, osRepo, osArchRepo)
+
 	// Create and start server
 	server := web.NewServer(":"+cfg.Port, handler)
 	return server.ListenAndServe()
+}
+
+func warmupCaches(ctx context.Context, repos ...interface{ WarmupCache(context.Context) error }) {
+	for _, repo := range repos {
+		if err := repo.WarmupCache(ctx); err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			slog.Warn("failed to warm up cache", "error", err)
+		}
+	}
 }
 
 func setupLogger(isDevelopment bool) *slog.Logger {
