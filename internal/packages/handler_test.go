@@ -31,10 +31,6 @@ func (m *mockRepository) FindSeriesByName(ctx context.Context, name string, star
 	return m.findSeriesByNameFunc(ctx, name, startMonth, endMonth, limit, offset)
 }
 
-func currentMonth() int {
-	return web.GetLastCompleteMonth()
-}
-
 func newTestMux(repo Repository) *http.ServeMux {
 	handler := NewHandler(repo)
 	mux := http.NewServeMux()
@@ -314,7 +310,7 @@ func TestHandleList_InvalidLimitReturns400(t *testing.T) {
 
 func TestHandleList_MonthRangeDefaults(t *testing.T) {
 	repo, captured := captureListRepo()
-	expected := currentMonth()
+	expected := web.GetLastCompleteMonth()
 
 	mux := newTestMux(repo)
 	req := httptest.NewRequest(http.MethodGet, "/api/packages", nil)
@@ -332,9 +328,9 @@ func TestHandleList_MonthRangeDefaults(t *testing.T) {
 	}
 }
 
-func TestHandleList_MonthZeroMeansNoFilter(t *testing.T) {
+func TestHandleList_ZeroMonthsIncludeAllCompletedMonths(t *testing.T) {
 	repo, captured := captureListRepo()
-	cm := currentMonth()
+	lastMonth := web.GetLastCompleteMonth()
 
 	mux := newTestMux(repo)
 	req := httptest.NewRequest(http.MethodGet, "/api/packages?startMonth=0&endMonth=0", nil)
@@ -348,15 +344,15 @@ func TestHandleList_MonthZeroMeansNoFilter(t *testing.T) {
 	if captured.startMonth != 0 {
 		t.Errorf("expected startMonth 0, got %d", captured.startMonth)
 	}
-	// endMonth=0 maps to current month (matching PHP behavior)
-	if captured.endMonth != cm {
-		t.Errorf("expected endMonth %d (current month), got %d", cm, captured.endMonth)
+	// endMonth=0 maps to last complete month (matching PHP behavior)
+	if captured.endMonth != lastMonth {
+		t.Errorf("expected endMonth %d (last complete month), got %d", lastMonth, captured.endMonth)
 	}
 }
 
-func TestHandleGet_MonthZeroMeansNoFilter(t *testing.T) {
+func TestHandleGet_ZeroMonthsIncludeAllCompletedMonths(t *testing.T) {
 	var capturedStart, capturedEnd int
-	cm := currentMonth()
+	lastMonth := web.GetLastCompleteMonth()
 	repo := &mockRepository{
 		findByNameFunc: func(_ context.Context, name string, startMonth, endMonth int) (*PackagePopularity, error) {
 			capturedStart = startMonth
@@ -383,14 +379,14 @@ func TestHandleGet_MonthZeroMeansNoFilter(t *testing.T) {
 	if capturedStart != 0 {
 		t.Errorf("expected startMonth 0, got %d", capturedStart)
 	}
-	if capturedEnd != cm {
-		t.Errorf("expected endMonth %d (current month), got %d", cm, capturedEnd)
+	if capturedEnd != lastMonth {
+		t.Errorf("expected endMonth %d (last complete month), got %d", lastMonth, capturedEnd)
 	}
 }
 
-func TestHandleSeries_MonthZeroMeansNoFilter(t *testing.T) {
+func TestHandleSeries_ZeroMonthsIncludeAllCompletedMonths(t *testing.T) {
 	var capturedStart, capturedEnd int
-	cm := currentMonth()
+	lastMonth := web.GetLastCompleteMonth()
 	repo := &mockRepository{
 		findSeriesByNameFunc: func(_ context.Context, _ string, startMonth, endMonth, _, _ int) (*PackagePopularityList, error) {
 			capturedStart = startMonth
@@ -410,8 +406,8 @@ func TestHandleSeries_MonthZeroMeansNoFilter(t *testing.T) {
 	if capturedStart != 0 {
 		t.Errorf("expected startMonth 0, got %d", capturedStart)
 	}
-	if capturedEnd != cm {
-		t.Errorf("expected endMonth %d (current month), got %d", cm, capturedEnd)
+	if capturedEnd != lastMonth {
+		t.Errorf("expected endMonth %d (last complete month), got %d", lastMonth, capturedEnd)
 	}
 }
 

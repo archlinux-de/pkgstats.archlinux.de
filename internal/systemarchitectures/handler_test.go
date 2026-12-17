@@ -199,11 +199,7 @@ func TestHandleList_PaginationInvalidCases(t *testing.T) {
 	}
 }
 
-func currentMonth() int {
-	return web.GetLastCompleteMonth()
-}
-
-func TestHandleList_MonthZeroMeansCurrentMonth(t *testing.T) {
+func TestHandleList_EndMonthZeroUsesLastCompleteMonth(t *testing.T) {
 	var capturedStart, capturedEnd int
 	q := &mockQuerier{
 		findAllFunc: func(_ context.Context, query string, startMonth, endMonth, limit, offset int) (*SystemArchitecturePopularityList, error) {
@@ -223,19 +219,19 @@ func TestHandleList_MonthZeroMeansCurrentMonth(t *testing.T) {
 	rr := httptest.NewRecorder()
 	mux.ServeHTTP(rr, req)
 
-	cm := currentMonth()
+	lastMonth := web.GetLastCompleteMonth()
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d", http.StatusOK, rr.Code)
 	}
 	if capturedStart != 0 {
 		t.Errorf("expected startMonth 0, got %d", capturedStart)
 	}
-	if capturedEnd != cm {
-		t.Errorf("expected endMonth %d (current month), got %d", cm, capturedEnd)
+	if capturedEnd != lastMonth {
+		t.Errorf("expected endMonth %d (last complete month), got %d", lastMonth, capturedEnd)
 	}
 }
 
-func TestHandleSeries_MonthZeroMeansCurrentMonth(t *testing.T) {
+func TestHandleSeries_EndMonthZeroUsesLastCompleteMonth(t *testing.T) {
 	var capturedStart, capturedEnd int
 	q := &mockQuerier{
 		findSeriesFunc: func(_ context.Context, _ string, startMonth, endMonth, _, _ int) (*SystemArchitecturePopularityList, error) {
@@ -252,15 +248,15 @@ func TestHandleSeries_MonthZeroMeansCurrentMonth(t *testing.T) {
 	rr := httptest.NewRecorder()
 	mux.ServeHTTP(rr, req)
 
-	cm := currentMonth()
+	lastMonth := web.GetLastCompleteMonth()
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d", http.StatusOK, rr.Code)
 	}
 	if capturedStart != 0 {
 		t.Errorf("expected startMonth 0, got %d", capturedStart)
 	}
-	if capturedEnd != cm {
-		t.Errorf("expected endMonth %d (current month), got %d", cm, capturedEnd)
+	if capturedEnd != lastMonth {
+		t.Errorf("expected endMonth %d (last complete month), got %d", lastMonth, capturedEnd)
 	}
 }
 

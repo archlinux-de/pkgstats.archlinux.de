@@ -43,38 +43,32 @@ func lastCompleteMonth(now time.Time) int {
 	return lastMonth.Year()*monthMultiplier + int(lastMonth.Month())
 }
 
-func GetCurrentMonth() int {
-	now := time.Now()
-	return now.Year()*monthMultiplier + int(now.Month())
-}
-
 func ParseMonthRange(r *http.Request) (startMonth, endMonth int, err error) {
-	defaultMonth := GetLastCompleteMonth()
-	actualMonth := GetCurrentMonth()
+	lastMonth := GetLastCompleteMonth()
 
-	startMonth, err = ParseIntParam(r, "startMonth", defaultMonth)
+	startMonth, err = ParseIntParam(r, "startMonth", lastMonth)
 	if err != nil {
 		return 0, 0, err
 	}
 
-	endMonth, err = ParseIntParam(r, "endMonth", defaultMonth)
+	endMonth, err = ParseIntParam(r, "endMonth", lastMonth)
 	if err != nil {
 		return 0, 0, err
 	}
 
-	// endMonth=0 maps to default month (matching PHP behavior)
+	// endMonth=0 includes all data through the last complete month.
 	if endMonth == 0 {
-		endMonth = defaultMonth
+		endMonth = lastMonth
 	}
 
 	// Validate month format (startMonth=0 means "no lower bound")
 	if startMonth != 0 {
-		if err := validateMonth(startMonth, actualMonth); err != nil {
+		if err := validateMonth(startMonth, lastMonth); err != nil {
 			return 0, 0, fmt.Errorf("invalid startMonth: %w", err)
 		}
 	}
 
-	if err := validateMonth(endMonth, actualMonth); err != nil {
+	if err := validateMonth(endMonth, lastMonth); err != nil {
 		return 0, 0, fmt.Errorf("invalid endMonth: %w", err)
 	}
 
@@ -86,7 +80,7 @@ func SplitYearMonth(yearMonth int) (int, time.Month) {
 	return yearMonth / monthMultiplier, time.Month(yearMonth % monthMultiplier)
 }
 
-func validateMonth(yearMonth, currentMonth int) error {
+func validateMonth(yearMonth, lastMonth int) error {
 	year, month := SplitYearMonth(yearMonth)
 
 	if year < minYear {
@@ -97,8 +91,8 @@ func validateMonth(yearMonth, currentMonth int) error {
 		return errors.New("month must be 01-12")
 	}
 
-	if yearMonth > currentMonth {
-		return errors.New("must not be in the future")
+	if yearMonth > lastMonth {
+		return errors.New("must be a completed month")
 	}
 
 	return nil

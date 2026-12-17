@@ -160,13 +160,13 @@ var (
 	paramStartMonth = Parameter{
 		Name:        "startMonth",
 		In:          "query",
-		Description: "Start month in Ym format (e.g. 202501). Defaults to 12 months ago.",
+		Description: "First completed month (YYYYMM). Defaults to the last complete month. Use 0 for no lower bound.",
 		Schema:      &Schema{Type: "integer"},
 	}
 	paramEndMonth = Parameter{
 		Name:        "endMonth",
 		In:          "query",
-		Description: "End month in Ym format (e.g. 202501). Defaults to last month.",
+		Description: "Last completed month to include (YYYYMM). Omit or set to 0 for the last complete month.",
 		Schema:      &Schema{Type: "integer"},
 	}
 	paramLimit = Parameter{

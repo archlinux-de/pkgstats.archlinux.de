@@ -3,14 +3,11 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
-
-func currentMonth() int {
-	return GetLastCompleteMonth()
-}
 
 func TestLastCompleteMonth(t *testing.T) {
 	tests := []struct {
@@ -198,7 +195,8 @@ func TestWriteEntityJSON_OverridesMiddleware(t *testing.T) {
 }
 
 func TestParseMonthRange(t *testing.T) {
-	cm := currentMonth()
+	lastMonth := GetLastCompleteMonth()
+	current := time.Now().Format("200601")
 
 	tests := []struct {
 		name      string
@@ -207,10 +205,11 @@ func TestParseMonthRange(t *testing.T) {
 		wantEnd   int
 		wantError bool
 	}{
-		{"defaults to current month", "/test", cm, cm, false},
+		{"defaults to last complete month", "/test", lastMonth, lastMonth, false},
+		{"latest completed month", "/test?endMonth=" + strconv.Itoa(lastMonth), lastMonth, lastMonth, false},
 		{"explicit valid range", "/test?startMonth=202401&endMonth=202412", 202401, 202412, false},
 		{"startMonth=0 no lower bound", "/test?startMonth=0&endMonth=202501", 0, 202501, false},
-		{"endMonth=0 maps to current month", "/test?startMonth=202501&endMonth=0", 202501, cm, false},
+		{"endMonth=0 maps to last complete month", "/test?startMonth=202501&endMonth=0", 202501, lastMonth, false},
 		{"swapped months not auto-corrected", "/test?startMonth=202512&endMonth=202501", 202512, 202501, false},
 
 		// Errors
@@ -219,6 +218,9 @@ func TestParseMonthRange(t *testing.T) {
 		{"invalid month 13", "/test?startMonth=202513&endMonth=202501", 0, 0, true},
 		{"invalid month 00", "/test?startMonth=202500&endMonth=202501", 0, 0, true},
 		{"year too old", "/test?startMonth=200112&endMonth=202501", 0, 0, true},
+		{"current startMonth", "/test?startMonth=" + current, 0, 0, true},
+		{"current endMonth", "/test?startMonth=0&endMonth=" + current, 0, 0, true},
+		{"future startMonth", "/test?startMonth=209912", 0, 0, true},
 		{"future endMonth", "/test?startMonth=202501&endMonth=209912", 0, 0, true},
 	}
 

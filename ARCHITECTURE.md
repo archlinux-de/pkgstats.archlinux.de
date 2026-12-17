@@ -50,6 +50,8 @@ The only write endpoint. Flow:
 
 ## The Read Path: API
 
+The public API only serves completed months. Both range parameters default to the last complete month. Use `startMonth=0` for all available history and `endMonth=0` for the default end month.
+
 All read endpoints follow the same three-route pattern:
 
 ```
