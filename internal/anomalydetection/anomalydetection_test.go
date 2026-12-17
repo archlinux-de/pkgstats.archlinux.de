@@ -163,24 +163,27 @@ func TestDetectRapidReplays(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	for _, timestamp := range []int{0, 60, 120, 8000, 8001} {
-		_, err := db.Exec(`
-			INSERT INTO submission_log (month, timestamp, ip, headers, payload, payload_hash, country)
-			VALUES (202501, ?, '203.0.113.1', '{"User-Agent":"pkgstats/3.5.4"}', '{}', 'hash', 'DE')`, timestamp)
-		if err != nil {
-			t.Fatalf("insert submission log: %v", err)
-		}
+	_, err = db.Exec(`
+		INSERT INTO submission_log (month, timestamp, ip, headers, payload, payload_hash, country) VALUES
+		(202501, 0, '203.0.113.1', '{"User-Agent":"pkgstats/3.5.4"}', '{}', 'hash', 'DE'),
+		(202501, 60, '203.0.113.1', '{"User-Agent":"pkgstats/3.5.5"}', '{}', 'hash', 'DE'),
+		(202501, 120, '203.0.113.1', '{}', '{}', 'hash', 'DE'),
+		(202501, 180, '203.0.113.2', '{}', '{}', 'hash', 'DE'),
+		(202501, 240, '203.0.113.1', '{}', '{}', 'other', 'DE'),
+		(202501, 8000, '203.0.113.1', '{}', '{}', 'hash', 'DE')`)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	result, err := detectRapidReplays(context.Background(), db, 202501)
 	if err != nil {
 		t.Fatalf("detect rapid replays: %v", err)
 	}
-	if result.TotalReports != 5 {
-		t.Errorf("total reports = %d, want 5", result.TotalReports)
+	if result.TotalReports != 6 {
+		t.Errorf("total reports = %d, want 6", result.TotalReports)
 	}
-	if result.Reports != 3 {
-		t.Errorf("rapid replays = %d, want 3", result.Reports)
+	if result.Reports != 2 {
+		t.Errorf("rapid replays = %d, want 2", result.Reports)
 	}
 	if !result.NeedsInvestigation() {
 		t.Error("rapid replays should require investigation")

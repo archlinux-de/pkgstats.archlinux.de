@@ -28,7 +28,6 @@ type archivedLogEntry struct {
 	Month       int    `json:"month"`
 	Timestamp   int64  `json:"timestamp"`
 	IP          string `json:"ip"`
-	Headers     string `json:"headers"`
 	Payload     string `json:"payload"`
 	PayloadHash string `json:"payload_hash"`
 	Country     string `json:"country"`
@@ -203,7 +202,7 @@ func (r *Repository) archiveLogMonth(ctx context.Context, archiveDir string, mon
 
 func (r *Repository) writeLogArchive(ctx context.Context, destination io.Writer, month int) error {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, month, timestamp, ip, headers, payload, payload_hash, country
+		SELECT id, month, timestamp, ip, payload, payload_hash, country
 		FROM submission_log
 		WHERE month = ?
 		ORDER BY id`, month)
@@ -218,7 +217,7 @@ func (r *Repository) writeLogArchive(ctx context.Context, destination io.Writer,
 	for rows.Next() {
 		entry := archivedLogEntry{}
 		if err := rows.Scan(
-			&entry.ID, &entry.Month, &entry.Timestamp, &entry.IP, &entry.Headers,
+			&entry.ID, &entry.Month, &entry.Timestamp, &entry.IP,
 			&entry.Payload, &entry.PayloadHash, &entry.Country,
 		); err != nil {
 			return fmt.Errorf("scan submission log: %w", err)

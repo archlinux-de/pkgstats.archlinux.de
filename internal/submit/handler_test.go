@@ -162,27 +162,30 @@ func TestHandleSubmit_DeduplicatesIdenticalRequest(t *testing.T) {
 	}
 }
 
-func TestHandleSubmit_DeduplicationIncludesIPAndUserAgent(t *testing.T) {
+func TestHandleSubmit_DeduplicationUsesIPAndPayload(t *testing.T) {
 	handler, db := setupTestHandler(t)
 	body := validRequestBody()
 
 	for _, submission := range []struct {
-		ip        string
-		userAgent string
+		ip, userAgent, body string
+		wantCount           int
 	}{
-		{"203.0.113.50", "pkgstats/3.5.3"},
-		{"198.51.100.50", "pkgstats/3.5.3"},
-		{"203.0.113.50", "pkgstats/3.5.4"},
+		{"203.0.113.50", "pkgstats/3.5.3", body, 1},
+		{"203.0.113.50", "pkgstats/3.5.4", body, 1},
+		{"203.0.113.51", "pkgstats/3.5.4", body, 2},
+		{"203.0.113.50", "pkgstats/3.5.4", strings.Replace(body, `"linux"`, `"linux-lts"`, 1), 3},
 	} {
-		if w := submitRequestFrom(handler, body, submission.ip, submission.userAgent); w.Code != http.StatusNoContent {
+		w := submitRequestFrom(handler, submission.body, submission.ip, submission.userAgent)
+		if w.Code != http.StatusNoContent {
 			t.Fatalf("submit from %s with %s: expected 204, got %d", submission.ip, submission.userAgent, w.Code)
 		}
-	}
-
-	var count int
-	_ = db.QueryRow("SELECT count FROM package WHERE name = 'pacman'").Scan(&count)
-	if count != 3 {
-		t.Errorf("expected all distinct fingerprints to count, got %d", count)
+		var count int
+		if err := db.QueryRow("SELECT count FROM package WHERE name = 'pacman'").Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != submission.wantCount {
+			t.Fatalf("submit from %s with %s: count = %d, want %d", submission.ip, submission.userAgent, count, submission.wantCount)
+		}
 	}
 }
 

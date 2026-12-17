@@ -31,7 +31,7 @@ cmd/
 
 All data tables have the same shape: `(<name> TEXT, month INT, count INT)` with `PRIMARY KEY (<name>, month)`. The identifier column name varies by table (`name`, `code`, `url`, `id`). Month is encoded as `YEAR*100 + MONTH` (e.g. 202603). Each table maps 1:1 to a package in `internal/`.
 
-The exception is `submission_log`: one row per accepted submission with client IP, HTTP headers and the raw JSON payload. It exists to analyze abusive submissions and recover the aggregate tables from data poisoning. Payloads are plain JSON, so ad-hoc analysis works with SQLite's built-in JSON functions (e.g. `json_each(payload, '$.pacman.packages')`).
+The temporary `submission_log` records each counted submission's month, timestamp, IP address, country code, raw JSON payload and payload hash for abuse analysis and recovery. Schema v3 requires a `headers` column, so new rows store `{}` there. Archives omit headers even when exporting older rows.
 
 Migrations are numbered sequential SQL files run automatically on startup via `golang-migrate`. When adding a new migration, use the next number after the highest existing one.
 
@@ -46,7 +46,7 @@ The only write endpoint. Flow:
 3. **Expected packages check** — rejects submissions missing too many expected packages (anti-spam).
 4. **GeoIP** — MaxMind lookup for country code (noop fallback if DB unavailable).
 5. **Mirror URL filtering** — validates and normalizes the mirror URL.
-6. **Save** — single transaction: upsert into all count tables and insert the raw submission into `submission_log`, so the log contains exactly the submissions that were counted. Expired log entries are removed separately by the `prune-submission-log` command, not on the request path.
+6. **Save** — Repeated submissions from the same IP address with the same raw payload hash within two hours return HTTP 204 without counting again. The fingerprint, aggregate updates and `submission_log` entry are written in one transaction. The `prune-submission-log` command removes expired entries separately.
 
 ## The Read Path: API
 
@@ -90,7 +90,7 @@ Build tags control compile-time behavior: `production` (release binary) and `dev
 
 `pkgstatsd detect-anomalies [--month YYYYMM]` — detects bot-driven data inflation.
 
-Checks for count correlations, new entity spikes, mirror/arch growth anomalies, and base package outliers. Exit codes: 0 = clean, 1 = minor, 2 = high-confidence.
+Checks for rapid repeats of the same IP and payload hash, count correlations, new entity spikes, mirror/arch growth anomalies and base package outliers. Exit codes: 0 = clean, 1 = minor, 2 = high-confidence.
 
 ## CLI Subcommand: Prune Submission Log
 

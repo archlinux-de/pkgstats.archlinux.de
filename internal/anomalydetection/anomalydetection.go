@@ -275,16 +275,13 @@ func detectRapidReplays(ctx context.Context, db *sql.DB, month int) (RapidReplay
 	result := RapidReplayResult{}
 	windowSeconds := int(rapidReplayWindow.Seconds())
 	err := db.QueryRowContext(ctx, `
-		WITH reports AS (
-			SELECT timestamp, ip, payload_hash, json_extract(headers, '$.User-Agent') AS user_agent
-			FROM submission_log
-			WHERE month = ?
-		), ordered AS (
+		WITH ordered AS (
 			SELECT timestamp, LAG(timestamp) OVER (
-				PARTITION BY ip, payload_hash, user_agent
+				PARTITION BY ip, payload_hash
 				ORDER BY timestamp
 			) AS previous_timestamp
-			FROM reports
+			FROM submission_log
+			WHERE month = ?
 		)
 		SELECT COUNT(*), COALESCE(SUM(timestamp - previous_timestamp < ?), 0)
 		FROM ordered`, month, windowSeconds).Scan(&result.TotalReports, &result.Reports)

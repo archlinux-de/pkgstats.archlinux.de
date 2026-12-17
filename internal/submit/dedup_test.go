@@ -2,7 +2,6 @@ package submit
 
 import (
 	"context"
-	"net/http"
 	"net/netip"
 	"testing"
 	"time"
@@ -25,7 +24,7 @@ func TestSaveSubmission_CountsFingerprintAfterExpiry(t *testing.T) {
 		OS:     OSInfo{Architecture: "x86_64", ID: "arch"},
 		Pacman: PacmanInfo{Packages: []string{"pkgstats", "pacman"}},
 	}
-	entry := NewLogEntry(http.Header{"User-Agent": {"pkgstats/3.5.4"}}, netip.MustParseAddr("203.0.113.50"), []byte(`{"packages":"stable"}`), "DE")
+	entry := NewLogEntry(netip.MustParseAddr("203.0.113.50"), []byte(`{"packages":"stable"}`), "DE")
 
 	counted, err := repo.SaveSubmission(context.Background(), req, "", entry)
 	if err != nil || !counted {

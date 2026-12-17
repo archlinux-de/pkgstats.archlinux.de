@@ -115,18 +115,17 @@ func (r *Repository) claimSubmissionFingerprint(ctx context.Context, tx *sql.Tx,
 }
 
 func (r *Repository) insertLogEntry(ctx context.Context, tx *sql.Tx, entry *LogEntry, month int, timestamp int64) error {
-	//nolint:gosec // Query uses a hardcoded string and parameterized inputs
+	// Schema v3 requires a non-null headers column.
 	_, err := tx.ExecContext(ctx,
 		`INSERT INTO submission_log (month, timestamp, ip, headers, payload, payload_hash, country)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		month, timestamp, entry.IP, entry.Headers,
-		entry.Payload, entry.PayloadHash, entry.Country)
+		 VALUES (?, ?, ?, '{}', ?, ?, ?)`,
+		month, timestamp, entry.IP, entry.Payload, entry.PayloadHash, entry.Country)
 	return err
 }
 
 // retentionMonths is the number of previous calendar months kept in the
 // submission log in addition to the current one. Older entries are pruned
-// to limit how long client IPs and headers are retained.
+// to limit how long reports remain in the database.
 const retentionMonths = 2
 
 // retentionCutoff returns the oldest month still kept in the submission log

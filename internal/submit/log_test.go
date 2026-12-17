@@ -9,81 +9,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
 	"time"
 )
-
-func TestMarshalHeaders(t *testing.T) {
-	tests := []struct {
-		name     string
-		headers  http.Header
-		expected string
-	}{
-		{
-			name:     "empty headers",
-			headers:  http.Header{},
-			expected: "{}",
-		},
-		{
-			name: "single value headers",
-			headers: http.Header{
-				"User-Agent":   {"Mozilla/5.0"},
-				"Content-Type": {"application/json"},
-				"Accept":       {"application/json"},
-			},
-			expected: `{"Accept":"application/json","Content-Type":"application/json","User-Agent":"Mozilla/5.0"}`,
-		},
-		{
-			name: "multi-value header joined with comma",
-			headers: http.Header{
-				"Accept": {"text/html", "application/xhtml+xml"},
-			},
-			expected: `{"Accept":"text/html, application/xhtml+xml"}`,
-		},
-		{
-			name: "mixed single and multi-value headers",
-			headers: http.Header{
-				"User-Agent": {"Mozilla/5.0"},
-				"Accept":     {"text/html", "application/xhtml+xml"},
-				"X-Custom":   {"value1", "value2"},
-			},
-			expected: `{"Accept":"text/html, application/xhtml+xml","User-Agent":"Mozilla/5.0","X-Custom":"value1, value2"}`,
-		},
-		{
-			name: "nginx-injected headers are excluded",
-			headers: http.Header{
-				"User-Agent":        {"pkgstats/3.5.3"},
-				"Accept":            {"application/json"},
-				"X-Real-Ip":         {"203.0.113.1"},
-				"X-Forwarded-Proto": {"https"},
-			},
-			expected: `{"User-Agent":"pkgstats/3.5.3","Accept":"application/json"}`,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := marshalHeaders(tt.headers)
-			if err != nil {
-				t.Fatalf("marshalHeaders failed: %v", err)
-			}
-
-			// Parse both to compare semantically (order doesn't matter in JSON objects)
-			var gotMap, expectedMap map[string]string
-			if err := json.Unmarshal(got, &gotMap); err != nil {
-				t.Fatalf("failed to parse got JSON: %v", err)
-			}
-			if err := json.Unmarshal([]byte(tt.expected), &expectedMap); err != nil {
-				t.Fatalf("failed to parse expected JSON: %v", err)
-			}
-
-			if !reflect.DeepEqual(gotMap, expectedMap) {
-				t.Errorf("got %s, want %s", got, tt.expected)
-			}
-		})
-	}
-}
 
 func TestHandleSubmit_LogsSubmission(t *testing.T) {
 	handler, db := setupTestHandler(t)
@@ -115,15 +43,8 @@ func TestHandleSubmit_LogsSubmission(t *testing.T) {
 	if ip != "203.0.113.50" {
 		t.Errorf("expected IP 203.0.113.50, got %q", ip)
 	}
-	var parsedHeaders map[string]string
-	if err := json.Unmarshal([]byte(headers), &parsedHeaders); err != nil {
-		t.Fatalf("headers column is not valid JSON: %v — raw: %s", err, headers)
-	}
-	if _, ok := parsedHeaders["X-Real-Ip"]; ok {
-		t.Error("X-Real-Ip should be excluded from stored headers (already captured in ip column)")
-	}
-	if parsedHeaders["User-Agent"] != "pkgstats/3.0" {
-		t.Errorf("expected User-Agent to be captured, got %q", parsedHeaders["User-Agent"])
+	if headers != "{}" {
+		t.Error("submission log must not retain HTTP headers")
 	}
 	if payload != body {
 		t.Errorf("expected payload to match request body, got %q", payload)
@@ -144,7 +65,7 @@ func TestPrune(t *testing.T) {
 
 	_, err := db.Exec(
 		`INSERT INTO submission_log (month, timestamp, ip, headers, payload, payload_hash, country)
-		 VALUES (200001, 0, '', '{}', '{}', '', '')`,
+		 VALUES (200001, 0, '', '{"User-Agent":"pkgstats/3.5.4"}', '{}', '', '')`,
 	)
 	if err != nil {
 		t.Fatalf("failed to insert expired log entry: %v", err)
@@ -194,14 +115,17 @@ func TestPrune(t *testing.T) {
 		t.Fatalf("read gzip archive: %v", err)
 	}
 	defer func() { _ = compressed.Close() }()
-	var entry archivedLogEntry
+	var entry struct {
+		archivedLogEntry
+		Headers json.RawMessage `json:"headers"`
+	}
 	if err := json.NewDecoder(compressed).Decode(&entry); err != nil {
 		t.Fatalf("decode archive entry: %v", err)
 	}
-	if entry.Month != 200001 {
-		t.Errorf("archive month = %d, want 200001", entry.Month)
+	if entry.Headers != nil {
+		t.Error("archive must omit headers even for older submissions")
 	}
-	if entry.Payload != "{}" || entry.Headers != "{}" || entry.Country != "" {
+	if entry.Month != 200001 || entry.Payload != "{}" || entry.Country != "" {
 		t.Errorf("archive entry = %#v, want original submission log values", entry)
 	}
 

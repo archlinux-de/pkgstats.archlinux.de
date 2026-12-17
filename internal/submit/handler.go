@@ -77,7 +77,7 @@ func (h *Handler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 
 	mirrorURL := FilterMirrorURL(req.Pacman.Mirror)
 
-	logEntry := NewLogEntry(r.Header, clientIP, body, req.Country)
+	logEntry := NewLogEntry(clientIP, body, req.Country)
 
 	counted, err := h.repo.SaveSubmission(r.Context(), req, mirrorURL, logEntry)
 	if err != nil {
