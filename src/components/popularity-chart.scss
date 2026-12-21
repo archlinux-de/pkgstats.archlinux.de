@@ -15,15 +15,17 @@ popularity-chart {
 
 .chart-tooltip {
     position: absolute;
+    top: 0;
+    left: 0;
     pointer-events: none;
-    opacity: 0;
-    transform: translate(-50%, -100%);
+    width: max-content;
+    max-width: 100%;
+    transform-origin: top left;
     background: var(--bs-body-bg);
     border: $border-width solid var(--bs-border-color);
     border-radius: $border-radius;
     padding: map.get($spacers, 2) map.get($spacers, 3);
     font-size: $font-size-sm;
-    white-space: nowrap;
     z-index: $zindex-tooltip;
     box-shadow: $box-shadow-sm;
 
@@ -41,6 +43,7 @@ popularity-chart {
 
             &:nth-child(2) {
                 padding: 0 map.get($spacers, 3) 0 map.get($spacers, 2);
+                overflow-wrap: anywhere;
             }
 
             &:last-child {

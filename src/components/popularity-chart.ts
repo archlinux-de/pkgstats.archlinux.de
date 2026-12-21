@@ -1,3 +1,5 @@
+import type { TooltipModel } from "chart.js";
+
 interface ChartData {
     labels: number[];
     datasets: { label: string; data: (number | null)[]; hidden?: boolean }[];
@@ -30,76 +32,15 @@ function renderYearMonth(yearMonth: number | string): string {
     return `${s.substring(0, 4)}-${s.substring(4, 6)}`;
 }
 
-function getTooltipElement(chart: {
-    canvas: HTMLCanvasElement;
-}): HTMLDivElement {
-    const parent = chart.canvas.parentElement;
-    if (!parent) {
-        throw new Error("chart-tooltip: canvas has no parent element");
-    }
-
-    let el = parent.querySelector(".chart-tooltip") as HTMLDivElement | null;
-
-    if (!el) {
-        el = document.createElement("div");
-        el.className = "chart-tooltip";
-        parent.appendChild(el);
-    }
-
-    return el;
+function clamp(value: number, min: number, max: number) {
+    return Math.max(min, Math.min(value, max));
 }
 
-function showTooltip(el: HTMLDivElement, html: string, x: number, y: number) {
-    el.innerHTML = html;
-    el.style.opacity = "1";
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
+function renderBarTooltip(tooltip: TooltipModel<"bar">) {
+    return (tooltip.dataPoints[0].raw as number).toFixed(2);
 }
 
-function barTooltipHandler({
-    chart,
-    tooltip,
-}: {
-    chart: { canvas: HTMLCanvasElement };
-    tooltip: {
-        opacity: number;
-        dataPoints: { raw: unknown }[];
-        caretX: number;
-        caretY: number;
-    };
-}) {
-    const el = getTooltipElement(chart);
-    if (tooltip.opacity === 0) {
-        el.style.opacity = "0";
-        return;
-    }
-    const value = (tooltip.dataPoints[0].raw as number).toFixed(2);
-    showTooltip(el, value, tooltip.caretX, tooltip.caretY);
-}
-
-function lineTooltipHandler({
-    chart,
-    tooltip,
-}: {
-    chart: { canvas: HTMLCanvasElement };
-    tooltip: {
-        opacity: number;
-        title: string[];
-        dataPoints: {
-            raw: unknown;
-            datasetIndex: number;
-            dataset: { label?: string };
-        }[];
-        caretX: number;
-        caretY: number;
-    };
-}) {
-    const el = getTooltipElement(chart);
-    if (tooltip.opacity === 0) {
-        el.style.opacity = "0";
-        return;
-    }
-
+function renderLineTooltip(tooltip: TooltipModel<"line">) {
     const rows = tooltip.dataPoints
         .map((item) => {
             const color = colors[item.datasetIndex % colors.length];
@@ -111,12 +52,7 @@ function lineTooltipHandler({
         })
         .join("");
 
-    showTooltip(
-        el,
-        `<div class="chart-tooltip-title">${renderYearMonth(tooltip.title[0])}</div><table>${rows}</table>`,
-        tooltip.caretX,
-        tooltip.caretY,
-    );
+    return `<div class="chart-tooltip-title">${renderYearMonth(tooltip.title[0])}</div><table>${rows}</table>`;
 }
 
 function generateLegendLabels(textColor: string, gridColor: string) {
@@ -156,6 +92,71 @@ const legendPaddingPlugin = {
 };
 
 class PopularityChart extends HTMLElement {
+    private readonly tooltip = document.createElement("div");
+    private caretX = 0;
+    private caretY = 0;
+
+    private readonly positionTooltip = () => {
+        const el = this.tooltip;
+        const chart = this.getBoundingClientRect();
+        const viewport = document.documentElement;
+        const margin = 8;
+        const availableHeight = viewport.clientHeight - 2 * margin;
+        const scale = Math.min(1, availableHeight / el.offsetHeight);
+        const width = el.offsetWidth * scale;
+        const height = el.offsetHeight * scale;
+
+        // Express the viewport edges in the chart's coordinate system.
+        const minLeft = margin - chart.left;
+        const maxLeft = viewport.clientWidth - margin - chart.left - width;
+        const minTop = margin - chart.top;
+        const maxTop = minTop + availableHeight - height;
+        const left = clamp(this.caretX - width / 2, minLeft, maxLeft);
+        const above = this.caretY - height;
+        const top = clamp(
+            above >= minTop ? above : this.caretY,
+            minTop,
+            maxTop,
+        );
+
+        el.style.transform = `translate(${left}px, ${top}px) scale(${scale})`;
+    };
+
+    private tooltipHandler<T extends "bar" | "line">(
+        render: (tooltip: TooltipModel<T>) => string,
+    ) {
+        if (isSmallScreen) {
+            return;
+        }
+
+        return ({ tooltip }: { tooltip: TooltipModel<T> }) => {
+            if (tooltip.opacity === 0) {
+                this.hideTooltip();
+                return;
+            }
+
+            this.caretX = tooltip.caretX;
+            this.caretY = tooltip.caretY;
+            this.tooltip.innerHTML = render(tooltip);
+            if (this.tooltip.hidden) {
+                this.tooltip.hidden = false;
+                window.addEventListener("scroll", this.positionTooltip);
+                window.addEventListener("resize", this.positionTooltip);
+            }
+            this.positionTooltip();
+        };
+    }
+
+    private hideTooltip() {
+        this.tooltip.hidden = true;
+        window.removeEventListener("scroll", this.positionTooltip);
+        window.removeEventListener("resize", this.positionTooltip);
+    }
+
+    disconnectedCallback() {
+        this.hideTooltip();
+    }
+
     connectedCallback() {
         const script = this.querySelector('script[type="application/json"]');
         if (!script?.textContent) {
@@ -181,7 +182,9 @@ class PopularityChart extends HTMLElement {
         const canvas = document.createElement("canvas");
         canvas.width = 1280;
         canvas.height = 720;
-        this.appendChild(canvas);
+        this.tooltip.className = "chart-tooltip";
+        this.tooltip.hidden = true;
+        this.append(canvas, this.tooltip);
 
         const style = getComputedStyle(document.documentElement);
         const textColor = style.getPropertyValue("--bs-body-color");
@@ -240,7 +243,7 @@ class PopularityChart extends HTMLElement {
                     legend: { display: false },
                     tooltip: {
                         enabled: false,
-                        external: isSmallScreen ? undefined : barTooltipHandler,
+                        external: this.tooltipHandler(renderBarTooltip),
                     },
                 },
                 scales: {
@@ -309,9 +312,7 @@ class PopularityChart extends HTMLElement {
                         itemSort: isSmallScreen
                             ? undefined
                             : (a, b) => (b.raw as number) - (a.raw as number),
-                        external: isSmallScreen
-                            ? undefined
-                            : lineTooltipHandler,
+                        external: this.tooltipHandler(renderLineTooltip),
                     },
                     legend: {
                         display: data.datasets.length > 1,
