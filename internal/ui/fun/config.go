@@ -37,8 +37,8 @@ var Categories = []Category{
 		Packages: []string{
 			"aerc", "aerion", "alot", "alpine", "balsa", "betterbird-bin", "claws-mail",
 			"electronmail-bin", "evolution", "geary", "himalaya", "hylki", "kmail",
-			"mailspring", "mu", "mutt", "neomutt", "nmh", "notmuch", "pantheon-mail",
-			"proton-mail", "s-nail", "seamonkey", "sendemail", "thunderbird", "tutanota-desktop",
+			"mailspring-bin", "mu", "mutt", "neomutt", "nmh", "notmuch", "pantheon-mail",
+			"proton-mail-bin", "s-nail", "seamonkey", "thunderbird", "tutanota-desktop-bin",
 			"wanderlust",
 		},
 	},
