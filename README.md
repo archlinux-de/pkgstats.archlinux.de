@@ -32,3 +32,9 @@ it should include via the package comparison feature.
 
 Navigate to https://pkgstats.archlinux.de/packages, select the packages and click
 "compare". Open an issue and add the link of the comparison page.
+
+TIP: When adding a new package that has multiple potential packages to represent it, choose the package that the user must have installed for that package to run.
+For example, the reason the `plasma-workspace` package represents KDE Plasma on [Desktop Environments](https://pkgstats.archlinux.de/fun/Desktop%20Environments/current)
+is because this package contains the executables (`/usr/lib/plasma-dbus-run-session-if-needed` and `/usr/bin/startplasma-wayland`) and the desktop entry (`/usr/share/wayland-sessions/plasma.desktop`),
+therefore, anyone who really uses KDE Plasma as their DE must definitely have this package installed on their system.
+The same logic applies to the other DEs (`gnome-session`, `cinnamon`, `lxde-common`, `budgie-desktop`, etc.).
